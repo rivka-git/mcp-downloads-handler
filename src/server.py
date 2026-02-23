@@ -5,8 +5,10 @@ A Model Context Protocol server for intelligent Downloads folder management
 """
 
 import sys
+import os
 import logging
-from typing import Any
+import argparse
+from typing import Any, Optional
 
 from mcp.server.fastmcp import FastMCP
 
@@ -24,9 +26,9 @@ logger = logging.getLogger(__name__)
 # Initialize FastMCP server
 mcp = FastMCP("downloads-warden")
 
-# Initialize downloads service
-downloads_path = get_downloads_path()
-downloads_service = DownloadsService(downloads_path)
+# `downloads_service` will be initialized in `main()` so we can accept
+# a CLI `--path` or `TARGET_PATH` env var to target any folder.
+downloads_service: Optional[DownloadsService] = None
 
 
 @mcp.tool()
@@ -239,6 +241,27 @@ async def deduplicate_folders() -> str:
 
 def main():
     """Initialize and run the MCP server."""
+    parser = argparse.ArgumentParser(description="Downloads Warden MCP Server")
+    parser.add_argument('--path', '-p', help='Path to target folder to manage')
+    args = parser.parse_args()
+
+    # Resolve target path: CLI arg -> env var -> default Downloads
+    target_path = None
+    if args.path:
+        target_path = args.path
+    elif os.getenv('TARGET_PATH'):
+        target_path = os.getenv('TARGET_PATH')
+
+    if target_path:
+        logger.info(f"Using target path: {target_path}")
+    else:
+        logger.info("No target path provided; using Downloads folder")
+        target_path = get_downloads_path()
+
+    # Initialize the downloads service with the resolved path
+    global downloads_service
+    downloads_service = DownloadsService(target_path)
+
     logger.info("Starting Downloads Warden MCP Server")
     mcp.run(transport="stdio")
 
